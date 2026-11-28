@@ -217,7 +217,7 @@ function buildTocUrl(bookId: string, origin: string) {
 }
 
 function buildCrawlRootPath(bookId: string) {
-  return `/books/${bookId}/EPUB/EPUB/xhtml/raw/`;
+  return `/books/${bookId}/EPUB/EPUB/xhtml/`;
 }
 
 async function crawlBook(target: CrawlTarget, concurrency: number) {
@@ -231,9 +231,15 @@ async function crawlBook(target: CrawlTarget, concurrency: number) {
     console.error(`[crawl] batch ${batchNumber}: ${frontier.length} page(s)`);
 
     const currentFrontier = frontier;
-    const batchResults = await mapLimit(currentFrontier, concurrency, async (url) =>
-      fetchPage(url, target),
-    );
+    let completed = 0;
+    const batchResults = await mapLimit(currentFrontier, concurrency, async (url) => {
+      const result = await fetchPage(url, target);
+      completed += 1;
+      if (completed === currentFrontier.length || completed % 10 === 0) {
+        console.error(`[crawl] batch ${batchNumber}: ${completed}/${currentFrontier.length} fetched`);
+      }
+      return result;
+    });
 
     frontier = [];
 
@@ -281,6 +287,7 @@ async function fetchPage(url: string, target: CrawlTarget): Promise<PageFetchRes
       headers: {
         "user-agent": "kotobee-fetcher/1.0",
       },
+      signal: AbortSignal.timeout(30_000),
     });
 
     if (!response.ok) {
